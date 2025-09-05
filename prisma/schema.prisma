@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// SQLite doesn't support enums, so we use strings with default values
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  role      String   @default("STUDENT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student   StudentProfile?
+  therapist TherapistProfile?
+
+  sentMessages     Message[] @relation("MessageFrom")
+  receivedMessages Message[] @relation("MessageTo")
+  fileAssets       FileAsset[]
+  auditLogs        AuditLog[]
+  notes            Note[]
+}
+
+model StudentProfile {
+  userId   String @id
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school   String
+  program  String?
+  gradYear Int?
+  insurer  String?
+  memberId String?
+  language String?
+  verified Boolean @default(false)
+
+  appointments        Appointment[]
+  groupRegistrations  GroupRegistration[]
+  payments            Payment[]
+  intakeForms         IntakeForm[]
+  assessments         Assessment[]
+  waitlistEntries     WaitlistEntry[]
+}
+
+model TherapistProfile {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college     String
+  regNumber   String
+  specialties String
+  languages   String
+  locations   String
+  bio         String?
+  photoUrl    String?
+  nightOwl    Boolean  @default(false)
+
+  appointments   Appointment[]
+  availabilities Availability[]
+}
+
+model Availability {
+  id          String   @id @default(cuid())
+  therapistId String
+  start       DateTime
+  end         DateTime
+  modality    String
+  location    String?
+
+  therapist TherapistProfile @relation(fields: [therapistId], references: [userId])
+
+  @@index([therapistId, start])
+}
+
+model Appointment {
+  id          String     @id @default(cuid())
+  studentId   String
+  therapistId String
+  start       DateTime
+  end         DateTime
+  modality    String
+  location    String?
+  status      String     @default("PENDING")
+  createdAt   DateTime   @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [userId])
+  therapist TherapistProfile @relation(fields: [therapistId], references: [userId])
+  
+  payment Payment?
+  claim   Claim?
+  receipt Receipt?
+  notes   Note[]
+}
+
+model GroupSession {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  capacity    Int
+  start       DateTime
+  end         DateTime
+  tags        String
+  createdAt   DateTime @default(now())
+
+  registrations GroupRegistration[]
+  payments      Payment[]
+}
+
+model GroupRegistration {
+  id        String @id @default(cuid())
+  groupId   String
+  studentId String
+
+  group   GroupSession   @relation(fields: [groupId], references: [id])
+  student StudentProfile @relation(fields: [studentId], references: [userId])
+
+  @@unique([groupId, studentId])
+}
+
+model Payment {
+  id            String  @id @default(cuid())
+  appointmentId String? @unique
+  groupId       String?
+  studentId     String
+  amountCents   Int
+  currency      String  @default("CAD")
+  method        String
+  stripePiId    String?
+  status        String
+  createdAt     DateTime @default(now())
+
+  student     StudentProfile @relation(fields: [studentId], references: [userId])
+  appointment Appointment?   @relation(fields: [appointmentId], references: [id])
+  group       GroupSession?  @relation(fields: [groupId], references: [id])
+}
+
+model Claim {
+  id              String      @id @default(cuid())
+  appointmentId   String      @unique
+  insurer         String
+  submittedAt     DateTime?
+  status          String      @default("NOT_SUBMITTED")
+  rejectionReason String?
+  createdAt       DateTime    @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  appointmentId String   @unique
+  pdfUrl        String
+  createdAt     DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+}
+
+model IntakeForm {
+  id        String    @id @default(cuid())
+  studentId String
+  type      String
+  answers   String
+  signedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [userId])
+}
+
+model Assessment {
+  id        String   @id @default(cuid())
+  studentId String
+  tool      String
+  score     Int
+  takenAt   DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [userId])
+}
+
+model Note {
+  id            String   @id @default(cuid())
+  appointmentId String
+  therapistId   String
+  type          String
+  body          String
+  lockedAt      DateTime?
+  createdAt     DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+  therapist   User        @relation(fields: [therapistId], references: [id])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  body      String
+  createdAt DateTime @default(now())
+
+  from User @relation("MessageFrom", fields: [fromId], references: [id])
+  to   User @relation("MessageTo", fields: [toId], references: [id])
+}
+
+model FileAsset {
+  id        String   @id @default(cuid())
+  ownerId   String
+  purpose   String
+  url       String
+  encMeta   String
+  createdAt DateTime @default(now())
+
+  owner User @relation(fields: [ownerId], references: [id])
+}
+
+model CoverageMap {
+  id                String  @id @default(cuid())
+  school            String
+  insurer           String
+  clinicianType     String
+  annualCapCents    Int
+  typicalCopayCents Int
+  directBillable    Boolean @default(false)
+}
+
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  studentId String
+  filters   String
+  createdAt DateTime @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [userId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  entity    String
+  metadata  String
+  createdAt DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+}
