@@ -149,3 +149,8 @@ Thumbs.db
 
 # Claude Code
 .claude/
+
+# Additional items for completeness
+.turbo/
+*.sqlite
+!.env.example
